@@ -504,26 +504,357 @@ def chat_html(result, lang):
     return CHAT_CSS + f'<div class="vc" dir="{u["dir"]}">' + "".join(f'<div class="vc-b {c}">{b}</div>' for c, b in msgs) + "</div>"
 
 # ---------- الواجهة ----------
-lang = "ar" if st.radio("Language / اللغة", ["العربية", "English"], horizontal=True) == "العربية" else "en"
+
+# ---------- VERDE PREMIUM UI ----------
+
+lang_choice = st.radio(
+    "Language / اللغة",
+    ["العربية", "English"],
+    horizontal=True,
+    label_visibility="collapsed"
+)
+
+lang = "ar" if lang_choice == "العربية" else "en"
 ar = lang == "ar"
-st.title("🌿 VERDE")
-st.caption("تشخيص أمراض أوراق القطن" if ar else "Cotton leaf disease diagnosis")
-upload = st.file_uploader("ارفع صورة ورقة قطن" if ar else "Upload a cotton leaf photo",
-                          type=["jpg", "jpeg", "png", "webp"])
-if upload:
-    picture = Image.open(upload).convert("RGB")
-    st.image(picture, width=320)
-    if st.button("حلّل الصورة" if ar else "Analyze", type="primary"):
-        with st.spinner("جاري التحليل…" if ar else "Analyzing…"):
-            try:
-                if get_clip_margin(picture) < CLIP_MARGIN_THRESHOLD:
-                    st.warning("الصورة لا تبدو ورقة قطن واضحة. صوّر الورقة عن قرب في ضوء النهار."
-                               if ar else "This does not look like a clear cotton leaf photo. Take a close daylight photo.")
-                else:
-                    with tempfile.TemporaryDirectory() as folder:
-                        path = os.path.join(folder, "leaf.png")
-                        picture.save(path)
-                        result = verde_prepare(path)
-                        st.html(chat_html(result, lang))
-            except Exception as error:
-                st.error(("فشل تحليل الصورة: " if ar else "Analysis failed: ") + str(error))
+
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+    --verde: #244b35;
+    --green: #477653;
+    --light: #edf4ed;
+    --cream: #fafbf7;
+}
+
+.stApp {
+    background: #f7f9f5;
+}
+
+[data-testid="stHeader"] {
+    background: transparent;
+}
+
+.block-container {
+    max-width: 1150px;
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+}
+
+html, body, [class*="css"] {
+    font-family: 'Cairo', 'Inter', sans-serif;
+}
+
+.hero {
+    background: linear-gradient(120deg, #173d2b, #376c48);
+    padding: 38px 35px;
+    border-radius: 24px;
+    color: white;
+    margin-bottom: 25px;
+    box-shadow: 0 12px 35px rgba(30,70,45,.13);
+}
+
+.hero h1 {
+    color: white;
+    font-size: 46px;
+    font-weight: 800;
+    letter-spacing: 3px;
+    margin: 0;
+}
+
+.hero p {
+    color: #e2eee2;
+    font-size: 17px;
+    margin: 8px 0 0;
+}
+
+.hero-tag {
+    display: inline-block;
+    background: rgba(255,255,255,.13);
+    border: 1px solid rgba(255,255,255,.2);
+    border-radius: 30px;
+    padding: 6px 15px;
+    margin-top: 18px;
+    font-size: 13px;
+}
+
+.section-title {
+    color: #244b35;
+    font-size: 22px;
+    font-weight: 800;
+    margin: 10px 0 15px;
+}
+
+.info-card {
+    background: white;
+    border: 1px solid #e5ebe3;
+    border-radius: 18px;
+    padding: 20px;
+    box-shadow: 0 5px 20px rgba(30,60,35,.04);
+    min-height: 110px;
+}
+
+.info-label {
+    color: #758477;
+    font-size: 13px;
+    margin-bottom: 8px;
+}
+
+.info-value {
+    color: #244b35;
+    font-size: 23px;
+    font-weight: 800;
+}
+
+.upload-note {
+    background: #edf4ed;
+    border: 1px dashed #91ad94;
+    border-radius: 16px;
+    padding: 18px;
+    color: #365b3c;
+    text-align: center;
+    margin: 12px 0;
+}
+
+.footer {
+    text-align: center;
+    color: #879387;
+    font-size: 12px;
+    padding: 30px 0 5px;
+    border-top: 1px solid #e5ebe3;
+    margin-top: 35px;
+}
+
+.stButton > button {
+    background: #28563a;
+    color: white;
+    border: none;
+    border-radius: 12px;
+    min-height: 48px;
+    font-weight: 700;
+    width: 100%;
+    transition: .2s;
+}
+
+.stButton > button:hover {
+    background: #3c754d;
+    color: white;
+    border: none;
+}
+
+[data-testid="stFileUploader"] {
+    background: white;
+    border: 1px dashed #a8bca8;
+    border-radius: 15px;
+    padding: 12px;
+}
+
+.stAlert {
+    border-radius: 12px;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+
+# Direction and language
+direction = "rtl" if ar else "ltr"
+
+title = "مستشار أمراض أوراق القطن الذكي" if ar else "AI-Powered Cotton Leaf Advisor"
+
+description = (
+    "اكتشف أمراض أوراق القطن، وحلّل الظروف البيئية، واحصل على توصيات زراعية مبنية على المصادر."
+    if ar else
+    "Detect cotton leaf diseases, analyze environmental conditions, and receive evidence-based agricultural guidance."
+)
+
+upload_label = "ارفع صورة ورقة القطن" if ar else "Upload a Cotton Leaf Image"
+analyze_label = "ابدأ التحليل" if ar else "Analyze Image"
+waiting_label = "ارفع صورة واضحة لبدء التحليل" if ar else "Upload a clear image to begin"
+loading_label = "جاري تحليل الصورة والظروف البيئية..." if ar else "Analyzing image and environmental conditions..."
+
+# Hero
+st.markdown(f"""
+<div class="hero" dir="{direction}">
+    <h1>🌿 VERDE</h1>
+    <p>{title}</p>
+    <div class="hero-tag">AI Vision • Fuzzy Logic • RAG • NASA POWER</div>
+    <p style="font-size:14px;margin-top:18px">{description}</p>
+</div>
+""", unsafe_allow_html=True)
+
+
+# Main layout
+left, right = st.columns([1.05, 0.95], gap="large")
+
+with left:
+    st.markdown(
+        f'<div class="section-title" dir="{direction}">📷 {upload_label}</div>',
+        unsafe_allow_html=True
+    )
+
+    upload = st.file_uploader(
+        upload_label,
+        type=["jpg", "jpeg", "png", "webp"],
+        label_visibility="collapsed"
+    )
+
+    if upload:
+        picture = Image.open(upload).convert("RGB")
+
+        st.image(
+            picture,
+            caption="VERDE • Cotton Leaf Image",
+            use_container_width=True
+        )
+    else:
+        st.markdown(f"""
+        <div class="upload-note" dir="{direction}">
+            <div style="font-size:35px">🌱</div>
+            <b>{waiting_label}</b>
+            <p style="font-size:13px;color:#728575">
+                JPG · JPEG · PNG · WEBP
+            </p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    analyze = st.button(
+        f"🌿  {analyze_label}",
+        type="primary",
+        disabled=upload is None,
+        use_container_width=True
+    )
+
+
+with right:
+    st.markdown(
+        f'<div class="section-title" dir="{direction}">🌍 VERDE Analysis System</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown("""
+    <div class="info-card">
+        <div class="info-label">01 • COMPUTER VISION</div>
+        <div class="info-value">🌿 Disease Detection</div>
+        <p style="color:#758477;font-size:13px">
+            EfficientNet-B0 + Image Validation
+        </p>
+    </div>
+    <br>
+    <div class="info-card">
+        <div class="info-label">02 • ENVIRONMENTAL ANALYSIS</div>
+        <div class="info-value">🌦️ Weather Risk</div>
+        <p style="color:#758477;font-size:13px">
+            NASA POWER + Fuzzy Logic
+        </p>
+    </div>
+    <br>
+    <div class="info-card">
+        <div class="info-label">03 • INTELLIGENT GUIDANCE</div>
+        <div class="info-value">📚 RAG Advisor</div>
+        <p style="color:#758477;font-size:13px">
+            Retrieved Agricultural Knowledge + Gemini
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+
+
+# Analysis
+if analyze and upload:
+
+    with st.spinner(loading_label):
+
+        try:
+            if get_clip_margin(picture) < CLIP_MARGIN_THRESHOLD:
+
+                st.warning(
+                    "الصورة لا تبدو ورقة قطن واضحة. صوّر الورقة عن قرب في ضوء النهار."
+                    if ar else
+                    "This does not look like a clear cotton leaf photo. Please upload a close-up daylight image."
+                )
+
+            else:
+                with tempfile.TemporaryDirectory() as folder:
+
+                    path = os.path.join(folder, "leaf.png")
+                    picture.save(path)
+
+                    result = verde_prepare(path)
+
+                st.markdown("---")
+
+                st.markdown(
+                    f'<div class="section-title" dir="{direction}">📊 '
+                    + ("نتائج التحليل" if ar else "Analysis Results")
+                    + '</div>',
+                    unsafe_allow_html=True
+                )
+
+                disease = result["Predicted_Class"]
+                confidence = result.get("Vision_Confidence", 0)
+                risk_level = result.get("Environmental_Risk_Level", "Not Applicable")
+                risk_score = result.get("Environmental_Risk_Score")
+
+                disease_name = (
+                    NAMES_AR.get(disease, disease) if ar else disease
+                )
+
+                risk_name = (
+                    LV_AR.get(risk_level, risk_level) if ar else risk_level
+                )
+
+                c1, c2, c3 = st.columns(3)
+
+                with c1:
+                    st.metric(
+                        "التشخيص" if ar else "Detected Disease",
+                        disease_name
+                    )
+
+                with c2:
+                    st.metric(
+                        "نسبة الثقة" if ar else "Vision Confidence",
+                        f"{confidence:.2f}%"
+                    )
+
+                with c3:
+                    st.metric(
+                        "مستوى الخطر" if ar else "Environmental Risk",
+                        risk_name
+                    )
+
+                if risk_score is not None:
+                    st.progress(
+                        max(0.0, min(1.0, float(risk_score) / 100))
+                    )
+                    st.caption(
+                        f"{'درجة الخطر البيئي' if ar else 'Environmental Risk Score'}: {risk_score}/100"
+                    )
+
+                st.markdown("---")
+
+                st.markdown(
+                    f'<div class="section-title" dir="{direction}">🌱 '
+                    + ("التوصيات والتحليل الذكي" if ar else "AI Recommendations & Insights")
+                    + '</div>',
+                    unsafe_allow_html=True
+                )
+
+                st.html(chat_html(result, lang))
+
+        except Exception as error:
+            st.error(
+                ("حدث خطأ أثناء التحليل: " if ar else "Analysis failed: ")
+                + str(error)
+            )
+
+
+# Footer
+st.markdown("""
+<div class="footer">
+    <b>VERDE</b> · AI-Powered Cotton Leaf Disease Advisory System
+    <br>
+    Vision • Environmental Risk • Intelligent Agricultural Guidance
+</div>
+""", unsafe_allow_html=True)
